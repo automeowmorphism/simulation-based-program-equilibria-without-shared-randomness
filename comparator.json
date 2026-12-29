@@ -1,0 +1,21 @@
+{
+  "challenge_module": "SimProgramEqChallenge",
+  "solution_module": "SimProgramEq",
+  "theorem_names": [
+    "Simulationist.exists_programEquilibrium_of_test12",
+    "Simulationist.supported_of_test12",
+    "Simulationist.exists_equilibrium",
+    "Simulationist.exists_equilibrium_coded",
+    "Uncorrelated.test12_of_programEquilibrium",
+    "Uncorrelated.hurt_of_programEquilibrium",
+    "Simulationist.exists_programEquilibrium_two_by_two",
+    "Uncorrelated.supported_iff_two_by_two",
+    "Uncorrelated.three_players",
+    "Uncorrelated.two_players"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}

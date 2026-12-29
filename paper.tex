@@ -1,0 +1,548 @@
+\documentclass[11pt]{amsart}
+\usepackage{amssymb}
+\usepackage[no-math]{fontspec}
+\setmonofont{DejaVuSansMono.ttf}[Scale=0.74]
+\usepackage{microtype,enumitem,booktabs}
+\usepackage[margin=1.1in]{geometry}
+\usepackage[hidelinks,pdfauthor={}]{hyperref}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{maintheorem}{Theorem}
+\renewcommand{\themaintheorem}{\Alph{maintheorem}}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\setlist[enumerate,1]{label=\textup{(\roman*)},leftmargin=2.2em}
+\numberwithin{equation}{section}
+
+\newcommand{\R}{\mathbb R}
+\newcommand{\N}{\mathbb N}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\Pay}{U}
+\newcommand{\mix}{\operatorname{mix}}
+\newcommand{\cut}[3]{#1\langle #2,#3\rangle}
+\newcommand{\cond}[1]{(\mathrm T_{#1})}
+
+\title{Simulation-based program equilibria without shared randomness}
+\thanks{GPT-6.3 Astra of OpenAI found the construction for Theorem~\ref{main}, the sufficiency of a margin, the lemma on small deviations, the $2\times2$ game of Example~\ref{ex:C} and the rule of Theorem~\ref{twobytwo}, with proofs on paper. It also found a first three-player game in which punishers cannot coordinate, and wrote the first versions of the formal statements of Theorems~\ref{main}, \ref{margin} and~\ref{three}. Claude Opus 5.6 of Anthropic proposed the time distributions and the comparison of answers used for Theorem~\ref{main}, adapted the three-player game so that the target is strictly individually rational and the condition holds with a margin, wrote the other formal statements, proved Theorems~\ref{margin}, \ref{three}, \ref{twobytwo} and~\ref{thm:necessary} in Lean, and wrote this paper. Claude Opus 5.5 of Anthropic completed the proof of Theorem~\ref{main} and formalized it in Lean. The results have not been peer reviewed.}
+\date{December 2026}
+\subjclass[2020]{Primary 91A05; Secondary 91A06, 91A10, 68T27}
+\keywords{program equilibrium, simulation, private randomness, folk theorem}
+
+\begin{document}
+\raggedbottom
+
+\begin{abstract}
+We show that in every finite two-player game, every profile of mixed strategies that is strictly individually rational and strictly Pareto optimal in the limit of small deviations is played in a program equilibrium by two programs that use each other only by simulation, halt against each other output independently, and share no randomness. Cooper, Oesterheld and Conitzer asked this in 2025 (arXiv:2412.14570), after showing that such profiles meet a condition that is necessary for any number of players. We measure payoffs from the target in their definition of Pareto optimality, and the programs for this result compute exactly with finitely many real constants. The reason is more general: for two players, the necessary condition is sufficient if it holds with a positive margin. For three players it is not, even for a profile with a margin and the same optimality properties, since the opponents of a deviator may notice a small deviation only separately, and then cannot coordinate their answers. For two players without a margin it can fail as well, and for games with two actions each we give the exact rule. The theorems are formalized in Lean~4 with Mathlib.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+In a program game, each player submits a program instead of an action, and each program receives the other players' programs before it chooses an action. Cooper, Oesterheld and Conitzer \cite{COC} study \emph{simulationist} programs, which use the other programs only by running them on inputs of their choice. Each program has its own random sequence, and no randomness is shared. For two players they ask whether all profiles of a natural class can be attained in equilibrium \cite[Appendix~H]{COC}. We show that they can.
+
+\begin{maintheorem}\label{main}
+Let $G$ be a two-player game with finite action sets, and let $(c_1,c_2)$ be a profile of mixed strategies that is strictly individually rational and strictly Pareto optimal in the limit of small deviations. Then there are simulationist programs $P_1$ and $P_2$, written in the language of Section~\ref{sec:codes} with finitely many real constants, such that
+\begin{enumerate}
+\item $P_1$ and $P_2$ halt against each other output independently;
+\item $(P_1,P_2)$ is a program equilibrium: no other program for which both programs still halt almost surely gives a player a higher expected payoff;
+\item played against each other, $P_1$ and $P_2$ choose their actions with laws $c_1$ and $c_2$.
+\end{enumerate}
+\end{maintheorem}
+
+\subsection*{The question}
+Program equilibria go back to Tennenholtz; for the history see \cite[Section~1]{COC}. Without shared randomness, Cooper, Oesterheld and Conitzer prove, for any number of players, a condition that the strategies of simulationist programs in equilibrium must meet if the programs halt against each other output independently \cite[Theorems~8 and~12]{COC}. It is stated in Section~\ref{sec:condition}, and theorem numbers refer to version~2 of the arXiv paper. They show that the profiles of Theorem~\ref{main} meet this condition \cite[Theorem~13]{COC} and write: ``It remains an open question whether there always exist simulationist programs (e.g., perhaps something like [Appendix~I, Algorithm~3]) attaining such strategy profiles at equilibrium.'' Theorem~\ref{main} answers this question with yes, in the sense of the conventions below. So two programs that can only run each other, with no shared coin, can hold each other to every such profile.
+
+Their introduction names a wider problem: ``It remains an open question exactly which equilibria can be attained.'' We do not solve it. As far as we know it stays open for two-player games with more than two actions and for games with three or more players. The other results of this paper say how far the necessary condition is from being sufficient. For a related conjecture, \cite[Appendix~I]{COC} asks about the size of this gap too.
+
+\subsection*{A margin is sufficient for two players}
+In our constructions each player $i$ draws a private time step, and simulates the other only as it acts at earlier steps. For general simulationist programs, the depth of the nested calls serves as such a time in the proof that the condition is necessary \cite[Section~5]{COC}. The strategy $c_i$ is then an average of strategies $c_i^t$ over the steps $t$. The condition of \cite{COC}, which we call $\cond0$, says that such averages exist with the following property: whenever a player changes its play from some step $t$ on, the others, who can notice this only at later steps, can hold its payoff to at most $u_i(c)$ by changing their play from step $t+1$ on. We say that $\cond g$ holds if they can hold it to at most $u_i(c)$ minus $g$ times the probability that the time of player $i$ is at least $t$.
+
+\begin{maintheorem}\label{margin}
+Let $G$ be a two-player game with finite action sets and let $c=(c_1,c_2)$ be a profile of mixed strategies that satisfies $\cond g$ for some $g>0$. Then there are simulationist programs $P_1$ and $P_2$ with properties \textup{(i)--(iii)} of Theorem~\ref{main}.
+\end{maintheorem}
+
+Here a program is a measurable decision tree (Section~\ref{sec:two}). It may use infinitely many real constants, since the strategies $c_i^t$ and their weights are arbitrary. Theorem~\ref{main} fits this pattern: for its profiles we construct averages for which $\cond g$ holds with some $g>0$, and which are described by finitely many numbers.
+
+\subsection*{Three players}
+With three players the condition is not sufficient, even with a margin.
+
+\begin{maintheorem}\label{three}
+There are a three-player game with two actions for each player and a profile $c$ of mixed strategies that is strictly individually rational, strictly Pareto optimal, also in the limit of small deviations, and satisfies $\cond{1/2}$, such that no simulationist programs that halt against each other output independently form a program equilibrium with the payoffs of $c$.
+\end{maintheorem}
+
+In \cite[Section~5]{COC} there is already a three-player game with a strictly individually rational profile that no such programs attain, because $\cond0$ fails for it. In our game, which is given in Section~\ref{sec:three}, the condition holds. The reason is that two punishers cannot coordinate. A run that halts makes finitely many calls. A player can therefore choose a small set of tapes on which it changes its action, so that this is unlikely to change the action of any given opponent. The opponents, who have independent tapes, react to this separately. If each reacts with a small probability $p$, then both react with probability $p^2$, and exactly one of them with probability about $2p$. In the game, the punishment works only if both opponents carry it out. If one of them punishes alone, the deviator gains. With a single opponent this does not arise. It has only to answer often enough, and the margin makes it possible.
+
+\subsection*{Two actions each}
+Without a margin the condition can fail to be sufficient for two players too. Say that player $i$ is \emph{tempted} at $c$ if some strategy of player $i$ gives it more than $u_i(c)$ against the strategies $c_j$, $j\ne i$.
+
+\begin{maintheorem}\label{twobytwo}
+Let $G$ be a two-player game in which each player has two actions, and let $v\in\R^2$. There are simulationist programs that halt against each other output independently and form a program equilibrium with payoffs $v$ if and only if some profile $c$ with $u(c)=v$ satisfies
+\begin{enumerate}
+\item the condition $\cond0$, and
+\item for each player $i$ tempted at $c$, the opponent $j$ has a strategy $s_j$ with $u_i(c_i,s_j)<v_i$.
+\end{enumerate}
+\end{maintheorem}
+
+Condition (ii) is needed because small deviations have small consequences. A tempted player can move a little probability to a better action in such a way that the opponent's strategy also changes only a little. Such a small change can take back the gain only if it can lower the payoff of $c_i$ itself. Example~\ref{ex:C} is a game in which (i) holds and (ii) fails. The proof shows the same for a prescribed profile: $c$ is the profile of strategies of such programs if and only if it satisfies (i) and (ii).
+
+Theorem~\ref{twobytwo} settles the smallest case of the wider problem and no more than that. Its condition (i) still asks for suitable strategies $c_i^t$ at infinitely many steps, so the rule is not a finite test on the payoffs.
+
+\subsection*{Conventions}\label{conventions}
+A reader may want to read the question differently, so we state the conventions here.
+\begin{enumerate}
+\item \emph{Payoffs are measured from the target.} A profile $c$ is strictly Pareto optimal in the limit of small deviations if, for every other profile $s$, some player $i$ has $u_i(s)<u_i(c)$, and some player $i$, possibly another one, has $\sum_j[u_i(s_j,c_{-j})-u_i(c)]<0$. For two players this is Definition~3 of \cite{COC} with payoffs measured from the target, as in the proof of Theorem~13 there.
+\item \emph{Programs compute with real numbers exactly.} They may add, multiply and compare them, also with entries of the random sequence; \cite[Section~3]{COC} makes a similar assumption for the comparisons with entries of the random sequence that its programs need, and otherwise asks for computable policies. The programs of Theorem~\ref{main} use finitely many real constants, which depend on the game and the profile. Real constants cannot be avoided: in the game of Example~\ref{ex:C} all profiles $(xA+(1-x)B,L)$ with $\frac12<x<1$ are as in Theorem~\ref{main}, and there are only countably many finite programs over a countable set of constants. The programs of Theorem~\ref{margin} and of the ``if'' part of Theorem~\ref{twobytwo} may use infinitely many constants.
+\item \emph{Deviations are arbitrary.} In the positive results a deviating program may read the opponent's program, and we allow every measurable function from the random sequence to actions. In the negative results we test only a small class of deviations, described in Section~\ref{sec:edits}, which makes them stronger.
+\item \emph{Input programs can be called and passed on, but not read.} This is how we understand simulationist programs. A call fixes the whole random sequence that it passes on when it is made.
+\item \emph{Each player submits one program.} If players could draw their programs at random, then they could produce shared randomness, as \cite{COC} notes.
+\end{enumerate}
+
+\subsection*{What is new}
+The condition $\cond0$, its necessity, and the class of profiles in Theorem~\ref{main} are due to Cooper, Oesterheld and Conitzer \cite[Theorems~12 and~13]{COC}, and so are the ideas of taking several samples, of different time distributions for the players \cite[Section~5]{COC}, and of checking simulated actions for consistency \cite[Appendix~I]{COC}. They also use deviations of small probability, to bound what one family of programs can attain \cite[Corollary~1]{COC}. We include a proof of the necessity (Theorem~\ref{thm:necessary}(i)), because we also give a formal proof of it. New are Theorems~\ref{main}--\ref{twobytwo} and the second necessary condition of Theorem~\ref{thm:necessary}(ii).
+
+The uncorrelated $\eps$Grounded$\pi$Bots of \cite{COC} simulate each opponent once at every earlier step, and the sketch in \cite[Appendix~I]{COC} takes several samples up to some step and one at each later step. Our programs for Theorems~\ref{main} and~\ref{margin} take $N$ samples at every step before their own time, and compare each answer with the action that the opponent should take on the same input. If a deviator changes its action with probability $a$ at some step, then the $N$ samples of this step, if they are taken, show it with probability $1-(1-a)^N$, while the gain from it is at most proportional to $a$. A large $N$ makes the punishment outweigh the gain, however small $a$ is. The programs for Theorem~\ref{twobytwo} test only one of the two actions, and choose the size of the punishment according to the step.
+
+\subsection*{Outline}
+Section~\ref{sec:model} states the condition and defines programs and deviations. Section~\ref{sec:programs} describes the programs for two players and Section~\ref{sec:payoff} bounds the payoff of a deviation. Section~\ref{sec:margin} proves Theorem~\ref{margin}. Section~\ref{sec:tails} constructs the time distributions for Theorem~\ref{main}, and Section~\ref{sec:codes} writes its programs with finitely many constants. Section~\ref{sec:small} shows that small deviations are almost invisible, and Section~\ref{sec:three} proves Theorem~\ref{three}. Section~\ref{sec:necessary} proves the two necessary conditions, and Section~\ref{sec:binary} proves Theorem~\ref{twobytwo}. Section~\ref{sec:lean} describes the formal proof.
+
+\section{The condition, programs and deviations}\label{sec:model}
+
+A game $G$ has players $1,\dots,n$, finite nonempty action sets $A_i$ and utilities $u_i\colon\prod_jA_j\to\R$. We identify mixed strategies with vectors of the simplex $\Delta(A_i)\subset\R^{A_i}$ and write $u_i(s_1,\dots,s_n)$ for the expected utility when the players act independently. This expression is linear in each $s_j$. The payoffs $v$ are strictly individually rational if $v_i>\min_{s_{-i}}\max_{a\in A_i}u_i(a,s_{-i})$ for every $i$, where $s_{-i}$ ranges over profiles of independent strategies.
+
+\subsection{The condition}\label{sec:condition}
+
+A \emph{tail} is a function $\Lambda\colon\N\to[0,1]$ with $\Lambda(0)=1$ that does not increase and tends to $0$. We think of $\Lambda(t)$ as the probability that a random time is at least $t$. A \emph{schedule} for $c_i\in\Delta(A_i)$ consists of a tail $\Lambda_i$ and strategies $c_i^t\in\Delta(A_i)$ for $t\in\N$ with $\sum_t\delta_i^tc_i^t=c_i$, where $\delta_i^t=\Lambda_i(t)-\Lambda_i(t+1)$. For $d\in\Delta(A_i)$ let
+\[
+\cut{c_i}{t}{d}=\sum_{k<t}\delta_i^kc_i^k+\Lambda_i(t)\,d .
+\]
+This is the strategy that follows the schedule before step $t$ and plays $d$ from step $t$ on.
+
+\begin{definition}
+Let $g\ge0$. A profile $c$ satisfies $\cond g$ if there are schedules for $c_1,\dots,c_n$ such that for every player $i$, every $t\in\N$ and every $d\in\Delta(A_i)$,
+\begin{equation}\label{eq:test}
+\min_{s}\ u_i\bigl(\cut{c_i}{t}{d},\,(\cut{c_j}{t+1}{s_j})_{j\ne i}\bigr)\le u_i(c)-g\,\Lambda_i(t),
+\end{equation}
+where $s$ ranges over the strategies $s_j\in\Delta(A_j)$ of the players $j\ne i$.
+\end{definition}
+
+The condition of \cite[Theorem~12]{COC} is $\cond0$. We number the steps from $0$; in that theorem and in the formal statement they are numbered from $1$.
+
+\subsection{Simulationist programs}\label{sec:bots}
+
+A \emph{tape} is a sequence $r=(r_m)_{m\in\N}$ in $[0,1]$, and $\mu$ is the product of the uniform measures. The players' tapes are independent and have law $\mu$. A \emph{simulationist program} for player $i$ acts step by step. What it does next is a function, of any kind, of its tape and of the answers that it has received so far, each with the name of the player whose program was called: it plays an action in $A_i$, or runs forever, or makes a call. A call names a program to run, $n-1$ programs as its inputs, and a tape. The programs that can be named are the program itself, its input programs, and simulationist programs that it contains, which may in turn carry (countably many) programs that can be named in the same place. The answer to the call is the action that the called program plays. This is our reading of \cite[Section~5]{COC}, where programs refer to their input programs only through calls.
+
+A run that halts has a finite tree of nested calls. Its \emph{depth} is $1$ if it makes no call, and otherwise $1$ plus the largest depth of the runs that it calls directly.
+
+\subsection{Deviations and equilibria}\label{sec:edits}
+
+If the programs $p_1,\dots,p_n$ almost surely halt against each other, then the action of player $i$ is a function of its tape, defined almost everywhere. We always assume that this function is measurable, also after a deviation; this is implicit in \cite{COC}, where expected payoffs are defined from the law of the actions. Its law is the \emph{strategy} of $p_i$, and the expected payoffs are those of the profile of strategies, since the tapes are independent. The programs form a \emph{program equilibrium} if no player can get a higher expected payoff with another program for which all programs still almost surely halt. They \emph{halt against each other output independently} if they almost surely halt against each other, and still do when one $p_i$ is replaced by a program that almost surely halts on every input on which $p_i$ does \cite[Section~5]{COC}.
+
+For the negative results we need only the following deviations. An \emph{edit} of $p_i$ runs $p_i$ on the same inputs and the same tape $r$, and may then change the action: if the run has depth at least $q$, it replaces the action $a$ by $\kappa(k,a)$, where $k=\lfloor2^lr_0\rfloor$ is the number of the dyadic interval of length $2^{-l}$ that contains $r_0$. Here $q$, $l$ and the function $\kappa$ are fixed, and the edited run is given the depth of the original one. A deviator knows all programs, so it can run $p_i$ step by step and find the depth, as the deviator in the proof of \cite[Theorem~12]{COC} does. An edit halts wherever $p_i$ does, so if the programs halt output independently, then it is a legal deviation. Inside an edit, calls that $p_i$ makes to itself are calls of $p_i$ and not of the edit. The results of Sections~\ref{sec:small}--\ref{sec:necessary} only use that the programs still halt after every edit and that no edit gains. This follows from the two definitions above, so these results hold for them too.
+
+\subsection{Two players}\label{sec:two}
+
+For the positive results we need only programs that call the opponent on themselves. A \emph{decision tree} for player $i$ either plays an action, or calls the opponent on a tape and continues, for each answer, with a decision tree that has been built before. Since action sets are finite, every such tree is finite. A two-player program $P$ assigns a decision tree $P(r)$ to each tape $r$, so that each node, after a fixed history of answers, is a measurable function of $r$. In every call the opponent receives $P$ itself as its input. Two programs are run against each other as in Section~\ref{sec:bots}: a run halts if its tree of nested calls is finite, and then it follows the actions that the opponent plays on the tapes of the calls. These are simulationist programs in the sense of Section~\ref{sec:bots}, and the formal proof contains the translation.
+
+A \emph{deviation} against $P$ is any measurable function $f$ from tapes to actions or ``no answer''; it may depend on $P$ in any way. Every program of the deviator induces such a function if its output is a measurable function of the tape: $f(x)$ is its output on input $P$ and tape $x$. Since $P$ always calls the opponent on $P$, the answers to its calls are also given by $f$. We call $P$ \emph{robust} if it halts almost surely against every deviation $f$ that almost surely gives an answer. If $P_1$ and $P_2$ are robust and halt against each other, then they halt output independently. The programs in Theorems~\ref{main}, \ref{margin} and~\ref{twobytwo} are robust, and for them ``program equilibrium'' means that no deviation $f$ that almost surely gives an answer has a higher expected payoff.
+
+We normalize payoffs. For a target $c=(c_1,c_2)$ let $\Pay_1(a,b)=u_1(a,b)-u_1(c)$ and $\Pay_2(b,a)=u_2(a,b)-u_2(c)$, so that the first argument of $\Pay_i$ is the action of player $i$ and $\Pay_1(c_1,c_2)=\Pay_2(c_2,c_1)=0$.
+
+\section{The programs for two players}\label{sec:programs}
+
+The idea is as follows. Each player draws a private time $T$. It simulates the opponent as it acts at each time $t<T$, and does so $N$ times for each $t$. Because the times in simulations go down, honest simulations end. For every simulation the player knows what the opponent should have done, since the target action is a function of the simulated tape. If all answers are right, it plays its own target action. Otherwise it punishes according to the first step at which an answer was wrong.
+
+Suppose we are given schedules for $c_1$ and $c_2$ whose tails $\Lambda_1$ and $\Lambda_2$ are strictly decreasing and positive, punishments $B_i(t)\in\Delta(A_i)$ for $t\in\N$, and numbers $N_i$ of samples. The \emph{time} of player $i$ on the tape $r$ is the least $t$ with $\Lambda_i(t+1)\le r_0$, and $0$ if there is none; it is at least $t$ with probability $\Lambda_i(t)$. To \emph{sample} a strategy $w$ at $z\in[0,1]$ we number the actions, let $C_k$ be the sum of the weights of the first $k$ of them, and take the action numbered $k$ with $C_k\le z<C_{k+1}$, or a fixed action if there is none, which happens only for $z=1$. We split the tape into blocks $r^{(t,k)}$ with $r^{(t,k)}_m=r_{3+\pi(\pi(t,k),m)}$, where $\pi$ is a pairing of $\N\times\N$ with $\N$. Under $\mu$ the blocks are independent tapes, and independent of $r_0,r_1,r_2$.
+
+On the tape $r$, with time $T$, the program $P_i$ does the following, where $j$ is the opponent.
+\begin{enumerate}
+\item For $t=0,\dots,T-1$ and $k=0,\dots,N_i-1$ it calls the opponent, with $P_i$ itself as input, on the block $r^{(t,k)}$, in which the first entry $z$ is replaced by $l+(h-l)z$ if $z<1$ and by $l$ if $z=1$, where $l=\Lambda_j(t+1)$ and $h=\Lambda_j(t)$. On this tape the time of the opponent is $t$, and the tape has the law $\mu$ conditioned on this event.
+\item It compares each answer with the action that player $j$ should take there, which is the sample of $c_j^t$ at the entry $1$ of the block. It makes all $TN_i$ calls, also after a difference. If a call gets no answer, then $P_i$ gives none.
+\item If there is no difference, it plays the sample of $c_i^T$ at $r_1$. Otherwise it plays the sample of $B_i(t^*)$ at $r_2$, where $t^*$ is the first step with a difference.
+\end{enumerate}
+
+\begin{proposition}\label{prop:baseline}
+Against each other, $P_1$ and $P_2$ halt on every tape and play $c_1$ and $c_2$. Both are robust.
+\end{proposition}
+
+\begin{proof}
+We show by strong induction on $t$ that a player $i$ whose time is $t$ plays the sample of $c_i^t$ at $r_1$. It calls the opponent only on tapes on which the opponent's time is smaller. By induction the answers are the expected ones, so there is no difference. The law of the action is then $\sum_t\delta_i^tc_i^t=c_i$. For robustness let $f$ almost surely give an answer. For fixed $t$ and $k$, the tape of the call has the law $\mu$ conditioned on an event of positive probability. So almost surely $f$ answers on the tapes of all $t$ and $k$ at once, and then every call of $P_i$ is answered.
+\end{proof}
+
+\section{The payoff of a deviation}\label{sec:payoff}
+
+Let player~$1$ deviate; the case of player~$2$ is the same with the roles exchanged. The idea is to compare two quantities at each step $t$. If the deviator differs from its target with probability $a_t$ there, it gains at most a multiple of $\delta_1^ta_t$ from this. If the first difference that player~$2$ sees is at step $t$, then what the deviator does at earlier steps was honest, up to the parts that went unnoticed, and the punishment for step $t$ costs it a multiple of $\Lambda_1(t)$. With many samples, a change that goes unnoticed is rare, and the costs win. We need no assumption on how the deviation varies with the step or the tape.
+
+\begin{theorem}\label{thm:payoff}
+Suppose that $\gamma>0$ is such that for every $t$ and every $d\in\Delta(A_1)$
+\begin{equation}\label{eq:margin}
+\Pay_1\bigl(\cut{c_1}{t}{d},\ \cut{c_2}{t+1}{B_2(t)}\bigr)\le-\gamma\,\Lambda_1(t),
+\end{equation}
+and that $N_2\gamma\ge R$, where $R=2\sum_{a,b}|\Pay_1(a,b)|$. Then every deviation of player~$1$ against $P_2$ that almost surely gives an answer has expected normalized payoff at most $0$.
+\end{theorem}
+
+\begin{proof}
+Let $f$ be the deviation, let $x_t$ be the law of $f$ under $\mu$ conditioned on the time of player~$1$ being $t$, and let $a_t$ be the probability, under the same condition, that $f$ differs from the sample of $c_1^t$ at entry $1$ of the tape. The deviator plays $X=\sum_t\delta_1^tx_t$. Comparing $f$ with the sample on the same tape gives, for every $y\in\Delta(A_2)$,
+\begin{equation}\label{eq:couple}
+\Pay_1(x_t,y)-\Pay_1(c_1^t,y)\le R\,a_t .
+\end{equation}
+
+Consider all blocks of the tape of player~$2$, also those that are not used because its time is small. Let $F$ be the first step $t$ at which one of the $N_2$ answers of $f$ differs from the expected one, and $F=\infty$ if there is none. The blocks are independent, so $\Pr(F\ge t)=S_t$ and $\Pr(F=t)=\phi_t$, where
+\[
+S_t=\prod_{k<t}(1-a_k)^{N_2},\qquad\phi_t=S_t-S_{t+1}=S_t\bigl(1-(1-a_t)^{N_2}\bigr).
+\]
+Almost surely $f$ answers all these calls, and then player~$2$ plays the punishment $B_2(F)$ if its own time is greater than $F$, and otherwise its target action. Its time, its target action and the entry $r_2$ used for the punishment are independent of the blocks. So, given $F=t$, if this has positive probability, its strategy is $\cut{c_2}{t+1}{B_2(t)}=:y_t$, and given $F=\infty$ it is $c_2$, with the same proviso. Since the tapes of the two players are independent, the expected payoff of $f$ is
+\[
+\sum_t\phi_t\,\Pay_1(X,y_t)+\Bigl(1-\sum_t\phi_t\Bigr)\Pay_1(X,c_2).
+\]
+
+Write $W_t=\sum_{k<t}\delta_1^ka_k$ and $W_\infty=\lim W_t\le1$. If we replace $x_k$ by $c_1^k$ for $k<t$ in $X$, then we get a strategy $\cut{c_1}{t}{d}$, and by \eqref{eq:couple} the payoff drops by at most $RW_t$. Hence \eqref{eq:margin} gives $\Pay_1(X,y_t)\le-\gamma\Lambda_1(t)+RW_t$. In the same way $\Pay_1(X,c_2)\le RW_\infty$, since $\Pay_1(c_1,c_2)=0$. For every $n$ we therefore have
+\[
+\sum_{t<n}\phi_t\,\Pay_1(X,y_t)+S_n\,\Pay_1(X,c_2)\le
+\sum_{t<n}\phi_t\bigl(-\gamma\Lambda_1(t)+RW_t\bigr)+S_nRW_n+R(W_\infty-W_n).
+\]
+Summation by parts gives $\sum_{t<n}\phi_tW_t+S_nW_n=\sum_{t<n}S_{t+1}\delta_1^ta_t$. The elementary inequality $Na(1-a)^N\le1-(1-a)^N$ gives
+\[
+Ra_tS_{t+1}\le\gamma N_2a_t(1-a_t)^{N_2}S_t\le\gamma\phi_t .
+\]
+As $\delta_1^t\le\Lambda_1(t)$, the first two terms of our bound for finite $n$ add up to at most $0$, and the third, $R(W_\infty-W_n)$, tends to $0$. The left-hand side of the bound tends to the payoff of $f$, since $S_n\to1-\sum_t\phi_t$.
+\end{proof}
+
+\section{A margin is sufficient}\label{sec:margin}
+
+We now prove Theorem~\ref{margin}. The condition $\cond g$ gives schedules and, for every deviation, a punishment. Theorem~\ref{thm:payoff} asks for more in two respects: the punishment at step $t$ must be the same for all $d$, and the tails must be positive and strictly decreasing, so that every step can be simulated. The minimax theorem gives the first. For the second we show that the margin already keeps the tails positive, and then lower them slightly; the margin pays for the change.
+
+Let $\Lambda_i$, $c_i^t$ be schedules as in $\cond g$, with $g>0$.
+
+\begin{lemma}\label{lem:pos}
+The tails satisfy $\Lambda_1(t)>0$ and $\Lambda_2(t)>0$ for all $t$.
+\end{lemma}
+
+\begin{proof}
+Suppose that $\Lambda_2(t+1)=0$. Then $\cut{c_2}{t+1}{s}=c_2$ for every $s$. Player~$1$ can go on as scheduled: if $\Lambda_1(t)>0$, then $\cut{c_1}{t}{d}=c_1$ for a suitable $d$. So the left-hand side of \eqref{eq:test} is $u_1(c)$, which is larger than the right-hand side. Hence $\Lambda_1(t)=0$. The same holds with the players exchanged. So if one of the tails vanishes at $t+1$, then the other one vanishes at $t$, and by induction one of them vanishes at $0$, where both are $1$.
+\end{proof}
+
+\begin{lemma}\label{lem:perturb}
+Let $0<e<1$ and $f_t=1-e+e2^{-t}$. There are strategies $\tilde c_i^t\in\Delta(A_i)$ which, with the tail $\tilde\Lambda_i(t)=f_t\Lambda_i(t)$, form a schedule for $c_i$. The new tail is positive and strictly decreasing, and the strategies that follow the new schedule before step $t$ are
+\[
+\sum_{k<t}\tilde\delta_i^k\tilde c_i^k+\tilde\Lambda_i(t)d=(1-f_t)\,c_i+f_t\,\cut{c_i}{t}{d}\qquad(d\in\Delta(A_i)).
+\]
+\end{lemma}
+
+\begin{proof}
+Let $\rho_t=\sum_{k\ge t}\delta_i^kc_i^k$ be what the steps from $t$ on contribute to $c_i$. This is a vector with nonnegative entries and sum $\Lambda_i(t)$. The new tail is strictly decreasing since $f_t$ is, and $\Lambda_i$ is positive and does not increase. Put $\tilde c_i^t=(f_t\rho_t-f_{t+1}\rho_{t+1})/(\tilde\Lambda_i(t)-\tilde\Lambda_i(t+1))$. The entries sum to $1$, and they are nonnegative because $f_t\rho_t-f_{t+1}\rho_{t+1}=f_t\delta_i^tc_i^t+(f_t-f_{t+1})\rho_{t+1}$. The sum over $k<t$ telescopes to $c_i-f_t\rho_t$, as $f_0=1$ and $\rho_0=c_i$. It tends to $c_i$, and the formula follows from $\cut{c_i}{t}{d}=c_i-\rho_t+\Lambda_i(t)d$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{margin}]
+Let $\Sigma_i=\sum_{a,b}|\Pay_i(a,b)|$ and $e=\min\bigl(\tfrac12,\,g/(16(\Sigma_1+\Sigma_2+1))\bigr)$, and take the schedules of Lemma~\ref{lem:perturb}. We show that for every $t$ there is a punishment $B_2(t)$ with
+\begin{equation}\label{eq:newmargin}
+\Pay_1\bigl((1-f_t)c_1+f_t\cut{c_1}{t}{d},\ (1-f_{t+1})c_2+f_{t+1}\cut{c_2}{t+1}{B_2(t)}\bigr)\le-\tfrac g8\,\tilde\Lambda_1(t)
+\end{equation}
+for all $d$. This is \eqref{eq:margin} for the new schedules with $\gamma=g/8$. The same argument gives punishments $B_1(t)$, and then Proposition~\ref{prop:baseline} and Theorem~\ref{thm:payoff}, with $N_1$ and $N_2$ large enough, prove the theorem.
+
+If we write $d$ and $s$ as mixtures of actions, then $\Pay_1(\cut{c_1}{t}{d},\cut{c_2}{t+1}{s})$ becomes the payoff of a finite matrix game with strategies $d$ and $s$. By $\cond g$ every $d$ has an answer $s$ for which it is at most $-\frac12g\Lambda_1(t)$. (We could take $-g\Lambda_1(t)$, but half of it is enough.) The minimax theorem gives one answer $s=B_2(t)$ for all $d$, and we fix it. Write $x=\cut{c_1}{t}{d}$ and $y=\cut{c_2}{t+1}{B_2(t)}$. The left-hand side of \eqref{eq:newmargin} is a sum of four terms. The term with $\Pay_1(c_1,c_2)$ is $0$. We have $\Pay_1(c_1,y)\le0$, since $c_1$ is itself of the form $\cut{c_1}{t}{d'}$. The strategies $x$ and $c_1$ differ only from step $t$ on, so $\Pay_1(x,c_2)\le2\Sigma_1\Lambda_1(t)$. As $1-f_{t+1}\le e$ and $f_{t+1}\ge\frac12$, the left-hand side of \eqref{eq:newmargin} is at most
+\[
+f_t\bigl(2e\Sigma_1-\tfrac14g\bigr)\Lambda_1(t)\le f_t\bigl(\tfrac18g-\tfrac14g\bigr)\Lambda_1(t)=-\tfrac g8\tilde\Lambda_1(t).\qedhere
+\]
+\end{proof}
+
+\section{Strictly Pareto optimal profiles}\label{sec:tails}
+
+We turn to Theorem~\ref{main}. Let $c$ be a profile as in that theorem. We look for schedules with constant strategies $c_i^t=c_i$, so that $\cut{c_i}{t}{d}=\mix_{\Lambda_i(t)}(c_i,d)$, where $\mix_p(c,d)=(1-p)c+pd$. What remains to choose are the two tails. A deviation of player~$1$ that has probability $p$ left calls for a certain probability $Q_1(p)$ of punishment, and player~$2$ must still have that much left at the next step. Punishing is in turn a deviation of player~$2$, which player~$1$ must be able to answer. The chain of answers $p\mapsto Q_1(p)\mapsto Q_2(Q_1(p))$ must therefore shrink. Pareto optimality gives this for each $p$, and optimality in the limit of small deviations gives it at a uniform rate near $p=0$. The tails can then be chosen to be geometric after finitely many steps.
+
+In normalized form, the assumptions on $c$ are the following. For each player $i$ there are $m_i>0$ and a strategy $s_i$ of the opponent with $\Pay_i(a,s_i)\le-m_i$ for every action $a$. For every $(x,y)\ne(c_1,c_2)$, one of $\Pay_1(x,y)$ and $\Pay_2(y,x)$ is negative, and one of $\Pay_1(x,c_2)+\Pay_1(c_1,y)$ and $\Pay_2(y,c_1)+\Pay_2(c_2,x)$ is negative.
+
+For a strategy $x$ of player~$1$ let $g(x)=\Pay_1(x,c_2)$ be its gain, and let $\ell(x)=-\min_b\Pay_1(x,b)$ be the most that a pure punishment takes from it. Then $\ell(x)\ge m_1$. The least probability of punishment that makes $x$ unprofitable is $\theta(x)=g(x)_+/(g(x)_++\max(\ell(x),m_1))$, where the maximum with $m_1$ changes nothing on strategies. The same formulas define $g$, $\ell$ and $\theta$ for all real vectors $x$. For $p\ge0$ let
+\[
+Q_1(p)=\max_{d\in\Delta(A_1)}\theta(\mix_p(c_1,d)),
+\]
+and define $Q_2$ in the same way for player~$2$. Since $\theta$ is continuous and the simplex compact, the maximum is attained and $Q_i$ is continuous. We have $Q_i(0)=0$ and $Q_i<1$, and $Q_i$ is nondecreasing, since $\mix_p(c,d)=\mix_{p'}(c,\mix_{p/p'}(c,d))$ for $0\le p\le p'$, $p'>0$. Let $G_1=\max_a\Pay_1(a,c_2)\ge0$ and $L_1=\ell(c_1)\ge m_1$, let $M_1$ be the largest entry of $\Pay_1$, and define $G_2,L_2,M_2$ in the same way for player~$2$.
+
+\begin{lemma}\label{lem:common}
+If $0\le p\le1$ and $Q_1(p)\le q\le1$, then there is one $y\in\Delta(A_2)$ such that for every $d\in\Delta(A_1)$
+\[
+\Pay_1\bigl(\mix_p(c_1,d),\mix_q(c_2,y)\bigr)\le-m_1(q-Q_1(p)).
+\]
+\end{lemma}
+
+\begin{proof}
+For each $d$, a best pure punishment $b$ of $x=\mix_p(c_1,d)$ gives the payoff
+\[
+(1-q)g(x)-q\ell(x)\le-(g(x)_++\ell(x))(q-\theta(x))\le-m_1(q-Q_1(p)).
+\]
+As in Section~\ref{sec:margin} this is a finite matrix game in $d$ and $y$, so the minimax theorem gives one $y$ for all $d$.
+\end{proof}
+
+\begin{lemma}\label{lem:contract}
+\begin{enumerate}
+\item $Q_2(Q_1(p))<p$ for $0<p\le1$.
+\item $G_1G_2<L_1L_2$.
+\item $Q_1(p)\,(L_1-p(L_1+M_1))\le pG_1$ for $p\ge0$, and the same holds for player~$2$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(i) Let $q=Q_1(p)$ and suppose that $Q_2(q)\ge p$. Then $q>0$, since $Q_2(0)=0$. Let $d_1$ and $d_2$ attain the maxima in $Q_1(p)$ and $Q_2(q)$. If $\theta(x)>0$, then $x$ still has payoff at least $0$ when any punishment is played with probability at most $\theta(x)$. So neither player has a negative payoff at the profile $(\mix_p(c_1,d_1),\mix_q(c_2,d_2))$, which is not $(c_1,c_2)$. This contradicts strict Pareto optimality.
+
+(ii) Suppose that $G_1G_2\ge L_1L_2$; then $G_1,G_2>0$. Let player~$i$ mix $c_i$ with an action of gain $G_i$, with weight $a=L_1/(L_1+G_1)$ on this action for player~$1$ and $b=G_1/(L_1+G_1)$ for player~$2$. An action of the opponent costs player~$i$ at most $L_i$ at $c_i$. So the sums of the changes in the second condition are at least $aG_1-bL_1=0$ for player~$1$ and $bG_2-aL_2\ge0$ for player~$2$, a contradiction.
+
+(iii) For $x=\mix_p(c_1,d)$ we have $g(x)_+\le pG_1$, and the best pure punishment of $c_1$ gives $\ell(x)\ge L_1-p(L_1+M_1)$. The claim follows from $\theta(x)(g(x)_++\max(\ell(x),m_1))=g(x)_+$.
+\end{proof}
+
+Write $T_i=L_i+M_i$. For small $p$, part (iii) gives $Q_1(p)\le\alpha p$ with $\alpha=G_1/(L_1-pT_1)$, and then
+\[
+Q_2(Q_1(p))\le Q_2(\alpha p)\le p\,\frac{\alpha G_2}{L_2-\alpha pT_2}.
+\]
+The fraction tends to $G_1G_2/(L_1L_2)$ as $p\to0$, which is less than $1$ by (ii). So there is $p_0\in(0,1]$ with $Q_2(Q_1(p))\le\kappa p$ for $0\le p\le p_0$, where $\kappa=\frac12(1+G_1G_2/(L_1L_2))<1$. By (i) and continuity there is $\beta<1$ with $Q_2(Q_1(p))\le\beta p$ for $p_0\le p\le1$. Let $\theta_*=\max(\kappa,\beta,Q_2(1),G_1G_2/(L_1L_2))$ and $\rho=(1+\theta_*)/2$, so that $0<\rho<1$ and $\rho^2>\theta_*$. Let $x=G_1/L_1$,
+\[
+\nu=x+\frac{\rho^2L_2-xG_2}{2(G_2+1)},\qquad\sigma=\rho^2/\nu .
+\]
+Then $G_1<\nu L_1$ and $G_2<\sigma L_2$, and we put $\gamma_1'=(\nu L_1-G_1)/2$ and $\gamma_2'=(\sigma L_2-G_2)/2$. Let $P=\min(\gamma_1',\gamma_2',L_1,L_2,\frac12)/K$ with $K=(\nu+1)(T_1+T_2+1)$, and choose $S$ with $\rho^S<P$. Then choose $\eps>0$ so that $Q_1(1)+\eps<1$ and $Q_2(l_t)<\rho^{t+2}$ for $t\le S$, where $l_t=Q_1(\rho^t)+\eps\rho^t$; this is possible because $Q_2(Q_1(\rho^t))<\rho^{t+2}$. The tails are $\Lambda_1(t)=\rho^t$, $\Lambda_2(0)=1$ and
+\[
+\Lambda_2(t+1)=\begin{cases}\max(l_t,v_t)&(t\le S)\\ \nu\rho^t&(t>S)\end{cases}
+\qquad\text{with }v_t=\nu\rho^{S+1}+\nu(1-\rho)\rho^S\rho^t .
+\]
+Both $l_t$ and $v_t$ decrease strictly, and $\nu\rho^{S+1}<v_t\le\nu\rho^S\le\frac12$. So $\Lambda_2$ decreases strictly, also at the change of the formula, where $\Lambda_2(S+1)\ge v_S>\nu\rho^{S+1}=\Lambda_2(S+2)$. Let $b_2$ be an action of player~$2$ that is a best pure punishment of $c_1$, and $b_1$ one of player~$1$ that is a best pure punishment of $c_2$. The punishments are as follows.
+\begin{itemize}
+\item $B_2(t)$ for $t\le S$ is the strategy of Lemma~\ref{lem:common} for $p=\rho^t$ and $q=\Lambda_2(t+1)\ge Q_1(\rho^t)+\eps\rho^t$. For $t>S$ it is $b_2$.
+\item $B_1(0)$ is the strategy of Lemma~\ref{lem:common}, with the players exchanged, for $p=1$ and $q=\rho>Q_2(1)$.
+\item $B_1(t+1)$ for $t\le S$ is the strategy of the same lemma for $p=\Lambda_2(t+1)$ and $q=\rho^{t+2}$ if $v_t\le l_t$, in which case $Q_2(p)=Q_2(l_t)<q$. It is $b_1$ if $l_t<v_t$, and for all $t>S$.
+\end{itemize}
+For the pure punishments we use the following estimate. Let $i$ be the deviator, $j$ the opponent, $0\le p\le P'$, $\sigma'\ge0$, $\sigma'p\le q\le1$ and $P'T_i\le L_i$. Then the payoff of $\mix_p(c_i,d)$ against $\mix_q(c_j,b_j)$ is at most
+\[
+pG_i-q(L_i-pT_i)\le p\,(G_i-\sigma'L_i+\sigma'P'T_i).
+\]
+For player~$1$ we take $\sigma'=\nu$ and $P'=P$, and for player~$2$ we take $\sigma'=\sigma$ and $P'=\nu\rho^S$. Then $\sigma'P'T_i\le\gamma_i'$, because $\nu T_1\le K$ and $\sigma\nu T_2=\rho^2T_2\le K$, and $P'T_i\le L_i$ in the same way. So the bound is at most $-\gamma_i'p$. For $t\le S$ and $l_t<v_t$ we use $\sigma v_t\le\sigma\nu\rho^S=\rho^{S+2}\le\rho^{t+2}$, and for $t>S$ we have $\sigma\Lambda_2(t+1)=\rho^{t+2}$. Altogether \eqref{eq:margin} holds with $\gamma_1=\min(m_1\eps,\gamma_1')$ for player~$1$, and its analogue for player~$2$ holds with $\gamma_2=\min(m_2(\rho-Q_2(1)),\gamma_S,\gamma_2')$, where $0<\gamma_S\le m_2(\rho^{t+2}-Q_2(l_t))$ for all $t\le S$. We have proved the following.
+
+\begin{theorem}\label{thm:tails}
+Let $c$ be as in Theorem~\ref{main}. There are positive, strictly decreasing tails $\Lambda_1,\Lambda_2$, punishments $B_1,B_2$ and $\gamma_1,\gamma_2>0$ for which \eqref{eq:margin} and its analogue for player~$2$ hold with the constant strategies $c_i^t=c_i$. In particular $c$ satisfies $\cond{\min(\gamma_1,\gamma_2)}$. Moreover there are $\rho,\nu>0$, $S\in\N$ and actions $b_1,b_2$ with $\Lambda_1(t)=\rho^t$ for all $t$, and $\Lambda_2(t+1)=\nu\rho^t$, $B_2(t)=b_2$ and $B_1(t+1)=b_1$ for $t>S$.
+\end{theorem}
+
+Let $R_i=2\sum_{a,b}|\Pay_i(a,b)|$, $N_1=\lceil R_2/\gamma_2\rceil$ and $N_2=\lceil R_1/\gamma_1\rceil$. By Proposition~\ref{prop:baseline} and Theorem~\ref{thm:payoff} the programs of Section~\ref{sec:programs} for this choice have the properties (i)--(iii) of Theorem~\ref{main}. It remains to write them with finitely many constants.
+
+\section{Finitely many constants}\label{sec:codes}
+
+A \emph{code} for player $i$ is a finite program in the following language. There are natural and real variables, all $0$ at the start. Natural expressions are built from literals and variables with $+$, $\times$, truncated subtraction and the pairing $\pi$. Real expressions are built from literals, variables and the tape entries $r_m$ at natural expressions $m$, with $+$, $-$, $\times$ and if-then-else on a test. Tests are $=$ and $<$ between two natural or two real expressions, with negation and conjunction. Statements are skip, assignment, sequencing, if-then-else, while loops, output of the action with a given number, and calls. A call runs the opponent, with the calling program as input, on the tape whose entry $m$ is $E(m)$, clamped to $[0,1]$, for a real expression $E$ with a natural variable $m$; it stores the number of the answer in a variable. A code that ends without an output, or outputs a number that belongs to no action, plays nothing. A code computes the decision tree $\tau$ on the tape $r$ if the execution on $r$ follows $\tau$ whatever the answers to the calls are, and reaches an output after finitely many steps.
+
+\begin{theorem}\label{thm:codes}
+The programs at the end of Section~\ref{sec:tails} are computed by codes: on every tape, the code computes the decision tree of the program.
+\end{theorem}
+
+\begin{proof}
+We describe the codes. The formal proof verifies them by an invariant of the main loop. The tail of player~$1$ is computed from $\rho$ by repeated multiplication. That of player~$2$ is read from the table $\Lambda_2(0),\dots,\Lambda_2(S+1)$ and then computed from $\nu\rho^{S+1}$ by repeated multiplication with $\rho$. The punishments are given by the tables $B_1(0),\dots,B_1(S+1)$ and $B_2(0),\dots,B_2(S)$, and then by $b_1$ and $b_2$. Samples are taken by comparing the entry with the cumulative weights, which are literals. The time is found by a while loop that tests $r_0<\Lambda_i(t+1)$, after a test of $r_0=0$. The main loop makes the $TN_i$ calls in order. It keeps the number of the call, the step, the number of the sample in this step, which is reset when it reaches $N_i$, a flag for a difference, and the first step with a difference.
+\end{proof}
+
+This completes the proof of Theorem~\ref{main}.
+
+\begin{remark}\label{rem:onemix}
+At a profile as in Theorem~\ref{main}, at most one player mixes, and then between two actions. Indeed, let $V$ be the space of pairs of directions that keep $c_1$ and $c_2$ inside their supports. The sums of the changes in the second condition define a linear map $V\to\R^2$, and every nonzero vector of $V$, hence also its negative, has an image with a negative coordinate. So the map is injective and its image contains no nonzero vector with nonnegative coordinates. Hence $\dim V\le1$. This remark is not part of the formal proof.
+\end{remark}
+
+\section{Small deviations are almost invisible}\label{sec:small}
+
+From here on programs are those of Section~\ref{sec:bots}, for any number of players. A run that halts makes finitely many calls, directly and indirectly, and so it looks at finitely many tapes. If a deviator changes its action only when the first entry of its tape lies in a tiny set $E$, then a given run of another player notices nothing unless one of its finitely many tapes begins in $E$. We choose sets $E$ that move away from every finite set and still have positive probability for the deviator.
+
+\begin{proposition}\label{prop:small}
+Let $p_1,\dots,p_n$ be simulationist programs that almost surely halt against each other, also after every edit of $p_i$. Suppose that player $i$ plays the action $a$ with positive probability, and let $a'\ne a$ be another action. Then for every $\eta>0$ there are an edit of $p_i$ and $\theta>0$ such that, when player $i$ uses the edit,
+\begin{enumerate}
+\item the law of player $i$'s action changes only in that the probability $\theta$ moves from $a$ to $a'$;
+\item for every other player, the probability of each action changes by at most $\eta$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Let $\lambda(E)$ be the probability that player $i$ plays $a$ and $r_0\in E$. This is a nonzero finite measure without atoms, and it is carried by $[0,1)$. For $x\in[0,1)$ let $I_m(x)$ be the dyadic interval $[k2^{-m},(k+1)2^{-m})$ that contains $x$, and let $J_m(x)=I_m(x)\setminus I_{m+1}(x)$ be its half without $x$. For fixed $x$ the sets $J_m(x)$ are disjoint, and $I_m(x)\setminus\{x\}$ is the union of the $J_k(x)$ with $k\ge m$. For almost every $x$ with respect to $\lambda$ all $I_m(x)$ have positive measure, since at each level there are finitely many intervals. Fix such an $x$. Then $\lambda(J_m(x))>0$ for infinitely many $m$, as otherwise $\lambda(I_m(x))=0$ for some $m$.
+
+Let $e_m$ be the edit that changes $a$ to $a'$ if $r_0\in J_m(x)$ and changes nothing else. Its inputs are the programs of the other players, which are the same as before. So (i) holds with $\theta=\lambda(J_m(x))$ if this is positive.
+
+Let $j\ne i$. For almost every tape of player $j$ the run of $p_j$ against the original programs halts. Let $F$ be the finite set of the first entries of all tapes in its tree of nested calls. Each element of $F$ lies in at most one of the sets $J_m(x)$, so for all large $m$ none lies in $J_m(x)$. For such $m$ the run has the same answers, the same depth and the same action when $p_i$ is replaced by its edit $e_m$, wherever a program refers to it. This follows by induction over the tree of calls, because an edited program that is called runs $p_i$ and does not change its action. Here it matters that programs can pass on their input programs but cannot read them. So for almost every tape the action of player $j$ is unchanged for large $m$, and by dominated convergence the probability that it changes tends to $0$. We choose $m$ so large that it is at most $\eta$ for all $j\ne i$, and such that $\lambda(J_m(x))>0$.
+\end{proof}
+
+\section{Three players}\label{sec:three}
+
+\begin{example}\label{ex:B}
+Player~$1$ chooses $A$ or $B$, and players $2$ and~$3$ choose $b,b'\in\{0,1\}$. Let $h=1$ if player~$1$ chooses $A$ and $h=-1$ if it chooses $B$. The payoffs are
+\[
+u_1=\begin{cases}h&\text{if }b=b'=0\\3&\text{if }b\ne b'\\-2&\text{if }b=b'=1\end{cases}
+\qquad u_2=-h-b-b',\qquad u_3=-b-b'.
+\]
+The target $c$ is $\frac12A+\frac12B$ for player~$1$ and the action $0$ for players $2$ and~$3$, with payoffs $(0,0,0)$.
+\end{example}
+
+Player~$1$ is tempted to play $A$ more often. Only the joint action $1,1$ of players $2$ and~$3$ hurts it. If just one of them plays $1$, then player~$1$ gets $3$, the best payoff of all.
+
+\begin{proof}[Proof of Theorem~\ref{three}]
+Let $x$ be the probability of $A$, and $y$ and $z$ the probabilities of $b=1$ and $b'=1$. Then
+\begin{equation}\label{eq:gameB}
+\begin{gathered}
+u_1=(2x-1)(1-y)(1-z)+3(y+z)-8yz,\\
+u_2=1-2x-y-z,\qquad u_3=-y-z .
+\end{gathered}
+\end{equation}
+
+\emph{The target.} Players $2$ and~$3$ hold player~$1$ to $-2$ with $y=z=1$. Player~$1$ holds player~$2$ to at most $-1$ with $A$, and player~$2$ holds player~$3$ to at most $-1$ with $b=1$. So $c$ is strictly individually rational. If no player has a negative payoff, then $y=z=0$ by $u_3$, and then $x=\frac12$ by $u_1$ and $u_2$. So $c$ is strictly Pareto optimal, and it is the only profile with payoffs $(0,0,0)$. For the limit of small deviations we add the changes from the players' own deviations. For player~$3$ the sum is $-y-z$, so it is negative unless $y=z=0$. Then the sums for players $1$ and~$2$ are $2x-1$ and $1-2x$, and one of them is negative unless $x=\frac12$.
+
+\emph{The condition $\cond{1/2}$.} We use constant strategies $c_i^t=c_i$. Player~$1$ always has time $0$, so $\Lambda_1(t)=0$ for $t\ge1$. Players $2$ and~$3$ have time $t\ge1$ with probability $2^{-t}$, so that their tails are $1,1,\frac12,\frac14,\dots$. If player~$1$ deviates at step $0$, then the others still have their whole probability at step $1$, and with $y=z=1$ player~$1$ gets $-2\le-\frac12$. From step $1$ on player~$1$ has nothing left to change, and gets $0$ if the others keep to the target. If player~$2$ deviates at step $t$, then $x=\frac12$, since player~$1$ has nothing left at step $t+1$. Player~$3$ answers with $1$ from step $t+1$ on, so $z=\Lambda_3(t+1)\ge\frac12\Lambda_2(t)$, and $u_2=-y-z\le-\frac12\Lambda_2(t)$. A deviation of player~$3$ is answered by player~$2$ in the same way.
+
+\emph{No equilibrium.} Suppose that simulationist programs halt against each other output independently and form a program equilibrium with payoffs $(0,0,0)$. By \eqref{eq:gameB} their strategies are $x=\frac12$ and $y=z=0$. We apply Proposition~\ref{prop:small} to player~$1$ with $a=B$, $a'=A$ and $\eta=\frac18$. After the deviation $x>\frac12$ and $0\le y,z\le\frac18$. The first term of $u_1$ in \eqref{eq:gameB} is then positive, and $3(y+z)-8yz\ge0$. So the deviation gives player~$1$ a positive payoff, a contradiction.
+\end{proof}
+
+With independent tapes, $u_1\le0$ and $x>\frac12$ require $8yz\ge3(y+z)$, so $y$ and $z$ would have to jump from $0$ to values that are not small. With a shared coin the punishers could play $1$ together with any small probability $p$, and never play it alone.
+
+\section{Two necessary conditions}\label{sec:necessary}
+
+Part (i) of the next theorem is \cite[Theorem~12]{COC}. Its idea is to take the depth of a run as the time of the player. A run of depth $q$ calls only runs of smaller depth. So it cannot notice a deviator who changes its action only in runs of depth at least $q$. Part (ii) is the condition that small deviations add.
+
+\begin{theorem}\label{thm:necessary}
+Let $G$ be a finite game with any number of players. Let $p_1,\dots,p_n$ be simulationist programs that halt against each other output independently and form a program equilibrium with payoffs $v$, and let $c$ be the profile of their strategies. Then $u(c)=v$, and
+\begin{enumerate}
+\item \textup{(Cooper, Oesterheld and Conitzer)} $c$ satisfies $\cond0$;
+\item for each player $i$ tempted at $c$, the other players have strategies $s_{-i}$ with $u_i(c_i,s_{-i})<v_i$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+The payoffs of the programs are $u(c)$, because the tapes are independent.
+
+(i) Let $D_i\ge1$ be the depth of the run of $p_i$ against the other programs. If player $i$ has at least two actions, then $D_i$ is measurable up to null sets, because the event $D_i\ge q$ can be read off from the actions after two edits that play two different constant actions in runs of depth at least $q$. If player $i$ has only one action, then we put $D_i=1$ instead; what we say below about its actions is then trivial. Let $\delta_i^t$ be the probability of $D_i=t+1$, so that $\Lambda_i(t)$ is the probability of $D_i\ge t+1$, and let $c_i^t$ be the law of the action of player $i$ given $D_i=t+1$, or any strategy if this event has probability $0$. This is a schedule for $c_i$.
+
+Fix $i$, $t$ and $d\in\Delta(A_i)$, and let $l\in\N$. The deviation of player $i$ is an edit that acts in runs of depth at least $t+1$ and then plays an action that depends only on the dyadic interval of length $2^{-l}$ that contains $r_0$. The events that $r_0$ lies in a given interval and $D_i\ge t+1$ have probability at most $2^{-l}$ each, and $\Lambda_i(t)$ together. We assign the intervals to actions one after the other, each to an action that has not yet reached its share $\Lambda_i(t)d(a)$, as long as there is one. The intervals that are left then have probability $0$. Each share is exceeded by at most $2^{-l}$, and so, as the total is right, missed by at most $(|A_i|-1)2^{-l}$. Hence the action $a$ is played in runs of depth at least $t+1$ with a probability that differs from $\Lambda_i(t)d(a)$ by at most $|A_i|2^{-l}$. So the strategy of player $i$ is $\cut{c_i}{t}{d}$ up to this error.
+
+Let $j\ne i$. A run of $p_j$ of depth at most $t+1$ calls, directly and indirectly, only runs of depth at most $t$. The edit changes no action in those, so by induction over the tree of calls the run keeps its answers and its action. Hence the new strategy of player $j$ agrees with the schedule before step $t+1$, and it is $\cut{c_j}{t+1}{s_j}$, where $s_j$ is the law of the new action given that the original depth satisfies $D_j\ge t+2$, or any strategy if this event has probability $0$. Since the programs are in equilibrium, player $i$ gets at most $v_i$. So the left-hand side of \eqref{eq:test} is at most $v_i+C2^{-l}$, with a constant $C$ that depends only on the game. We let $l\to\infty$.
+
+(ii) Suppose that $u_i(c_i,s_{-i})\ge v_i$ for all $s_{-i}$. Since player $i$ is tempted, it has an action $a'$ with $u_i(a',c_{-i})>v_i$. As $v_i$ is the average of $u_i(a,c_{-i})$ over the actions $a$ that $c_i$ plays, one of these satisfies $u_i(a,c_{-i})\le v_i$. By Proposition~\ref{prop:small} there are deviations that move some $\theta>0$ from $a$ to $a'$ while the strategies $s_{-i}$ of the others come as close to $c_{-i}$ as we like. The payoff of player $i$ is then
+\[
+u_i(c_i,s_{-i})+\theta\bigl(u_i(a',s_{-i})-u_i(a,s_{-i})\bigr).
+\]
+The first term is at least $v_i$, and the bracket is positive if $s_{-i}$ is close enough to $c_{-i}$. This contradicts the equilibrium.
+\end{proof}
+
+The proof of (i) follows \cite{COC}, except that the deviation acts in the same way on all inputs and takes its new action from the interval that contains $r_0$. The strategy of the deviator then tends to $\cut{c_i}{t}{d}$.
+
+\begin{example}\label{ex:C}
+Consider the game with the payoffs
+\[
+\begin{array}{c|cc}
+ &L&R\\\hline
+A&1,\,-1&0,\,-2\\
+B&-1,\,1&0,\,-2
+\end{array}
+\]
+and the payoffs $v=(0,0)$. If $x$ and $y$ are the probabilities of $A$ and $L$, then $u_1=(2x-1)y$ and $u_1+u_2=-2(1-y)$. So the only profile with payoffs $v$ is $c=(\frac12A+\frac12B,L)$. It satisfies $\cond0$: let player~$1$ have time $0$ and player~$2$ time $1$. If player~$1$ deviates at step $0$, then player~$2$ answers with $R$, and $u_1=0$. Later it has nothing left to change. When player~$2$ deviates, $x=\frac12$ is fixed, and $u_2=-2(1-y)\le0$. But player~$1$ is tempted by $A$, and $u_1(c_1,s_2)=0$ for every $s_2$. By Theorem~\ref{thm:necessary}(ii) no simulationist programs that halt against each other output independently form a program equilibrium with payoffs $v$. Player~$2$ would have to answer with certainty, by playing only $R$, whenever $x$ rises above $\frac12$, and it cannot see small deviations with certainty.
+\end{example}
+
+\section{Two actions for each player}\label{sec:binary}
+
+Theorem~\ref{thm:necessary} gives the ``only if'' part of Theorem~\ref{twobytwo}. For the ``if'' part let $c$ satisfy (i) and (ii), with schedules $\Lambda_i$, $c_i^t$. We show the following.
+
+\begin{theorem}\label{thm:binary}
+Under these conditions there are programs $P_1$ and $P_2$ as in Section~\ref{sec:two}, both robust, that form a program equilibrium and play $c_1$ and $c_2$.
+\end{theorem}
+
+The idea is this. Without a margin the punishment has to be just as large as the deviation requires. With two actions, a deviation amounts to one number $d$, the net amount by which the deviator lowers the probability of its worse action, and an answer amounts to one number $z$, the probability that the opponent moves to the action that hurts. For each possible $d\ge0$ there is a fair answer $\psi(d)$, which makes the payoff exactly $0$; a larger answer makes it at most $0$. The opponent does not know $d$. After a first mismatch its answer, averaged over its time and target action, is the fair answer to the largest $d$ that is still possible, given that the deviator was honest before. If it tests each step often enough, then its average answer is at least $\psi(m)$ for a number $m\ge d$. This deters every $d\ge0$, and a negative $d$ does not pay either.
+
+\subsection{The numbers}
+Let player~$1$ be tempted, and let $W$ be its worse action against $c_2$ and $\overline W$ the other one. By (ii) player~$2$ has an action $H$ with $\Pay_1(c_1,H)<0$; let $\overline H$ be its other action. If player~$1$ plays $W$ with probability $c_1(W)-d$ and player~$2$ plays $H$ with probability $c_2(H)+z$, then the normalized payoff of player~$1$ is
+\begin{equation}\label{eq:moves}
+gd-hz+kdz ,
+\end{equation}
+with constants $g$, $h$ and $k$ that depend on the game and $c$. Here $g>0$ because player~$1$ is tempted, and $h>0$ by the choice of $H$. Let $\omega=c_1(W)$, and let $\psi(d)=gd/(h-kd)$. For $t\in\N$ let
+\[
+w_t=\delta_1^tc_1^t(W),\qquad b_t=\sum_{k\ge t}w_k,\qquad e_t=\sum_{k\ge t}\delta_2^kc_2^k(\overline H).
+\]
+So $b_t$ is the probability that player~$1$ should play $W$ at a time $\ge t$, and $e_t$ the same for player~$2$ and $\overline H$. In particular $b_0=\omega$.
+
+\begin{lemma}\label{lem:numbers}
+We have $h-k\omega>0$, and $\psi(b_t)\le e_{t+1}$ for every $t$.
+\end{lemma}
+
+\begin{proof}
+Suppose that $h\le k\omega$. Then $k>0$, and player~$1$ can move exactly $d=h/k\le\omega$ at step $0$. By \eqref{eq:moves} its payoff is $gd>0$ whatever the answer $z$ is, which contradicts $\cond0$. For the second claim let player~$1$ play $\overline W$ from step $t$ on, so that $d=b_t$. Player~$2$ can move at most $z\le e_{t+1}$ from $\overline H$ to $H$ from step $t+1$ on. By $\cond0$ some such $z$ satisfies $gb_t\le(h-kb_t)z$, and $h-kb_t>0$ since $0\le b_t\le\omega$.
+\end{proof}
+
+For $0\le x\le y\le\omega$ we have $\psi(y)-\psi(x)=gh(y-x)/((h-kx)(h-ky))$, and both factors of the denominator lie between the positive numbers $h$ and $h-k\omega$. So $\psi$ is increasing on $[0,\omega]$ with $\psi(0)=0$, and there are $0<\ell_1\le\ell_2$ with
+\begin{equation}\label{eq:slopes}
+\ell_1(y-x)\le\psi(y)-\psi(x)\le\ell_2(y-x)\qquad(0\le x\le y\le\omega).
+\end{equation}
+
+\subsection{The program}
+Player~$2$ draws its time and its target action together, with probability $\delta_2^tc_2^t(b)$ for the time $t$ and the action $b$, by cutting $[0,1]$ into intervals and looking where $r_0$ lies. Player~$1$ does the same. At each earlier step $t$ with $w_t>0$, player~$2$ runs the opponent on $N$ fresh tapes with the time $t$ and the target action $W$, that is, on tapes with the law $\mu$ conditioned on this event. If all answers are $W$, then it plays its target action. Otherwise let $t^*$ be the first step with another answer. If its target action is $\overline H$, then, using the entry $r_2$, it plays $H$ with probability $\psi(b_{t^*})/e_{t^*+1}$, which is at most $1$ by Lemma~\ref{lem:numbers} (and is taken to be $0$ if $e_{t^*+1}=0$), and $\overline H$ otherwise. If its target action is $H$, then it plays $H$. The samples use separate blocks of the tape, as in Section~\ref{sec:programs}, and $N$ depends only on the game and the schedules (Lemma~\ref{lem:main}). If player~$1$ is not tempted, then player~$2$ makes no calls and plays its target action. The program of player~$1$ is built in the same way against deviations of player~$2$. As in Proposition~\ref{prop:baseline}, the programs play $c_1$ and $c_2$ against each other, and they are robust.
+
+\subsection{The answer to a deviation}
+Let player~$1$ be tempted and let $f$ be a deviation that almost surely gives an answer. For $w_t>0$ let $a_t$ be the probability that $f$ does not answer $W$ on a tape with the time $t$ and the target action $W$, and let $a_t=0$ if $w_t=0$. As in Section~\ref{sec:payoff} we consider the samples for all steps, also those that player~$2$ does not reach. The first mismatch among them is at step $t$ with probability $\phi_t=S_t^N-S_{t+1}^N$, where now $S_t=\prod_{k<t}(1-a_k)$. The time and the target action of player~$2$ do not depend on the samples. So a first mismatch at $t$ moves the probability $e_{t+1}\cdot\psi(b_t)/e_{t+1}=\psi(b_t)$ from $\overline H$ to $H$, and altogether player~$2$ moves
+\begin{equation}\label{eq:z}
+z=\sum_t\phi_t\,\psi(b_t)\le\psi(\omega).
+\end{equation}
+Let $m=\sum_tw_ta_t\le\omega$. This is the probability that player~$1$ should play $W$ and does not. Let $d$ be $\omega$ minus the probability that $f$ plays $W$. Then $d\le m$, and $d$ can be negative, since $f$ may play $W$ where it should not.
+
+\begin{lemma}\label{lem:main}
+If $N\ge1$ and $N\ell_1\ge\ell_2$, then $z\ge\psi(m)$.
+\end{lemma}
+
+\begin{proof}
+We may assume $m>0$. Since $b_t\to0$ and $m\le b_0$, there is $T$ with $b_{T+1}<m\le b_T$. Let $q=S_{T+1}$ and $\lambda=\ell_1Nq^{N-1}$. We claim that for every $t$
+\begin{multline}\label{eq:claim}
+\psi(\min(b_t,m))-\psi(\min(b_{t+1},m))+\lambda\bigl(w_ta_t-\min(b_t,m)+\min(b_{t+1},m)\bigr)\\
+\le\bigl(\psi(b_t)-\psi(b_{t+1})\bigr)\bigl(1-S_{t+1}^N\bigr).
+\end{multline}
+Summation by parts gives
+\[
+\sum_{t<n}\phi_t\psi(b_t)=\sum_{t<n}\bigl(\psi(b_t)-\psi(b_{t+1})\bigr)\bigl(1-S_{t+1}^N\bigr)+\psi(b_n)\bigl(1-S_n^N\bigr).
+\]
+So if we sum \eqref{eq:claim} over $t<n$ and let $n\to\infty$, then the left-hand side tends to $\psi(m)+\lambda(m-m)$, and we get $\psi(m)\le z$.
+
+To prove the claim we use two estimates, for $0\le x\le y\le\omega$ and $s\in[0,1]$. If $s\ge q$, then $1-s^N=(1-s)\sum_{k<N}s^k\ge Nq^{N-1}(1-s)$, and so
+\begin{equation}\label{eq:up}
+(\psi(y)-\psi(x))(1-s^N)\ge\lambda(y-x)(1-s).
+\end{equation}
+If $s\le q$, then $s^N\le q^{N-1}s$, and $\psi(y)-\psi(x)\le\ell_2(y-x)\le N\ell_1(y-x)$, and so
+\begin{equation}\label{eq:down}
+(\psi(y)-\psi(x))s^N\le\lambda(y-x)s .
+\end{equation}
+We also have $a_t\le1-S_{t+1}$, and hence $w_ta_t\le(b_t-b_{t+1})(1-S_{t+1})$. Let $s=S_{t+1}$, which does not increase in $t$. If $t<T$, then $b_{t+1}\ge m$ and $s\ge q$, and \eqref{eq:claim} follows from \eqref{eq:up} with $x=b_{t+1}$ and $y=b_t$. If $t>T$, then $b_t\le m$ and $s\le q$, and \eqref{eq:claim} follows from \eqref{eq:down} with the same $x$ and $y$. If $t=T$, then $s=q$, and \eqref{eq:claim} is the sum of \eqref{eq:up} with $x=m$ and $y=b_T$ and of \eqref{eq:down} with $x=b_{T+1}$ and $y=m$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:binary}]
+If player~$1$ is not tempted, then player~$2$ plays $c_2$ whatever player~$1$ does, and no deviation helps. Let player~$1$ be tempted, and choose $N$ as in Lemma~\ref{lem:main}. The actions of the two players are independent, so the payoff of the deviation is given by \eqref{eq:moves}. We have $d\le m\le\omega$ and $\psi(m)\le z\le\psi(\omega)$. If $d\ge0$, then $z\ge\psi(d)$, and
+\[
+gd-(h-kd)z\le gd-(h-kd)\psi(d)=0.
+\]
+If $d<0$, then $g+kz>0$: this is clear for $k\ge0$, and for $k<0$ we have $g+kz\ge g+k\psi(\omega)=gh/(h-k\omega)>0$. So the payoff $(g+kz)d-hz$ is at most $0$. The same argument applies to player~$2$.
+\end{proof}
+
+\section{The formal proof}\label{sec:lean}
+
+Theorems~\ref{main}--\ref{twobytwo}, \ref{thm:necessary} and~\ref{thm:binary} and Example~\ref{ex:C} are formalized in Lean~4 with Mathlib, and the formal proof follows the sections above. The formal statements, with all definitions they use, are in one separate file of about 750 lines. The formal proof uses only Lean's standard axioms: propositional extensionality, quotient soundness and choice. The Comparator tool, run in a sandbox, accepts all ten statements listed below, which means that the proof proves exactly the statements of that file from these axioms. Their names are as follows.
+\par\bigskip
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}ll@{}}
+\toprule
+Theorem~\ref{main}&\texttt{Simulationist.exists\_equilibrium\_coded}\\
+Theorem~\ref{main} without codes&\texttt{Simulationist.exists\_equilibrium}\\
+Theorem~\ref{margin}&\texttt{Simulationist.exists\_programEquilibrium\_of\_test12}\\
+Theorem~\ref{margin}, programs of Section~\ref{sec:bots}&\texttt{Simulationist.supported\_of\_test12}\\
+Theorem~\ref{three}&\texttt{Uncorrelated.three\_players}\\
+Theorem~\ref{twobytwo}&\texttt{Uncorrelated.supported\_iff\_two\_by\_two}\\
+Theorem~\ref{thm:necessary}(i)&\texttt{Uncorrelated.test12\_of\_programEquilibrium}\\
+Theorem~\ref{thm:necessary}(ii)&\texttt{Uncorrelated.hurt\_of\_programEquilibrium}\\
+Example~\ref{ex:C}&\texttt{Uncorrelated.two\_players}\\
+Theorem~\ref{thm:binary}&\texttt{Simulationist.exists\_programEquilibrium\_two\_by\_two}\\
+\bottomrule
+\end{tabular}
+\end{center}
+\bigskip
+
+For any number of players, the formal statements ask only that the programs halt after every edit and that no edit gains, as explained in Section~\ref{sec:edits}. In this sense Theorem~\ref{twobytwo} and the second version of Theorem~\ref{margin} are statements about payoffs; Theorem~\ref{thm:binary} and the first version of Theorem~\ref{margin} give the profile, for all measurable deviations. The minimum in \eqref{eq:test} is an infimum in the formal statement, and the proofs there use answers that are optimal up to a small error. For two players, strict individual rationality is stated in the form used in Section~\ref{sec:tails}. The formal proof for Example~\ref{ex:C} uses Proposition~\ref{prop:small} directly.
+
+The formal proof does not cover the conventions of the introduction, which are choices of definitions, and their comparison with \cite{COC}; the counting argument for real constants; Remark~\ref{rem:onemix}; and the comments between the proofs. That $c$ satisfies $\cond g$ in Theorem~\ref{thm:tails}, and the rule for profiles after Theorem~\ref{twobytwo}, follow directly from formal statements but are not stated there.
+
+\begin{thebibliography}{9}
+\bibitem{COC} E.~Cooper, C.~Oesterheld and V.~Conitzer, \emph{Characterising simulation-based program equilibria}, Proceedings of the AAAI Conference on Artificial Intelligence 39 (2025); arXiv:2412.14570v2.
+\end{thebibliography}
+
+\end{document}
